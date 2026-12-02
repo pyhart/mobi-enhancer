@@ -3,7 +3,6 @@ package com.mobienhancer.xposed.features
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -14,15 +13,20 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 
 /**
- * Swipe a message row to the right to reply to it. MangaToon already has a native "reply to" action
- * (confirmed on device: long-press -> "reply to / Copy / Delete / Report"), so we don't reimplement
- * the reply send — a right-swipe triggers that row's long-press menu and auto-taps "reply to".
+ * Swipe a message row to the right to reply to it (WhatsApp-style). MangaToon already has a native
+ * "reply to" action (long-press -> "reply to / Copy / Delete / Report"), so instead of reimplementing
+ * the signed reply-send we drive that: a deliberate right-swipe long-presses the row and auto-taps
+ * "reply to".
  *
- * All reflection + android-framework classes: we add an app-classloader OnItemTouchListener (via a
- * dynamic Proxy) to the app's own RecyclerView, so there's no androidx-across-classloaders problem.
+ * We attach an OnItemTouchListener to the app's own RecyclerView. The interface is derived from the
+ * app's addOnItemTouchListener method (NOT resolved by hard-coded name -- that failed with
+ * ClassNotFoundException because the nested interface wasn't resolvable in the passed classloader).
+ * The gesture is distance-based (not a fling), so a slow, deliberate swipe works too, and the row
+ * visually follows the finger.
  */
 object SwipeToReply {
     private const val CHAT_ACTIVITY = "mobi.mangatoon.im.ui.detail.IMConversationDetailActivity"
@@ -36,7 +40,7 @@ object SwipeToReply {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val act = param.thisObject as? Activity ?: return
-                        main.postDelayed({ attach(act, lp.classLoader) }, 600)
+                        main.postDelayed({ attach(act) }, 600)
                     }
                 })
         } catch (t: Throwable) {
@@ -44,74 +48,146 @@ object SwipeToReply {
         }
     }
 
-    private fun attach(act: Activity, cl: ClassLoader) {
+    private fun attach(act: Activity) {
         try {
             val root = act.window?.decorView as? ViewGroup ?: return
             val rv = findRecyclerView(root) ?: return
             if (rv.getTag(TAG_ATTACHED) == true) return
-            rv.setTag(TAG_ATTACHED, true)
 
-            val iface = XposedHelpers.findClass(
-                "androidx.recyclerview.widget.RecyclerView\$OnItemTouchListener", cl
-            )
-            val gesture = GestureDetector(act, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent) = true
-                override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                    if (e1 == null) return false
-                    val dx = e2.x - e1.x
-                    val dy = e2.y - e1.y
-                    // Right-swipe, mostly horizontal.
-                    if (dx > 140 && Math.abs(dx) > Math.abs(dy) * 1.8f) {
-                        val child = rv.findChildViewUnderCompat(e1.x, e1.y)
-                        if (child != null) triggerReply(act, child)
-                        return true
-                    }
-                    return false
-                }
-            })
+            // Derive the OnItemTouchListener interface from the app's own method signature, so the
+            // Proxy is built against the exact class the app loaded (correct classloader).
+            val addMethod = findMethod(rv.javaClass, "addOnItemTouchListener") ?: run {
+                XposedBridge.log("[${Const.LOG_TAG}] swipe: no addOnItemTouchListener"); return
+            }
+            val iface = addMethod.parameterTypes[0]
+            val density = act.resources.displayMetrics.density
+            val slop = 20 * density           // start tracking after this horizontal travel
+            val replyAt = 72 * density         // trigger reply past this
+            val maxPull = 96 * density
 
-            val listener = Proxy.newProxyInstance(cl, arrayOf(iface)) { _, method, args ->
+            val gesture = SwipeGesture(act, rv, slop, replyAt, maxPull)
+            val listener = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
+                val ev = args?.getOrNull(1) as? MotionEvent
                 when (method.name) {
-                    "onInterceptTouchEvent" -> {
-                        (args?.getOrNull(1) as? MotionEvent)?.let { gesture.onTouchEvent(it) }
-                        false // never consume -> normal scrolling still works
-                    }
+                    "onInterceptTouchEvent" -> gesture.onIntercept(ev)
+                    "onTouchEvent" -> { gesture.onTouch(ev); java.lang.Boolean.TRUE }
                     else -> if (method.returnType == java.lang.Boolean.TYPE) false else null
                 }
             }
-            XposedHelpers.callMethod(rv, "addOnItemTouchListener", listener)
-            XposedBridge.log("[${Const.LOG_TAG}] swipe-to-reply attached")
+            addMethod.invoke(rv, listener)
+            rv.setTag(TAG_ATTACHED, true)
+            XposedBridge.log("[${Const.LOG_TAG}] swipe-to-reply attached (iface=${iface.name})")
         } catch (t: Throwable) {
             XposedBridge.log("[${Const.LOG_TAG}] swipe attach: ${t.message}")
         }
     }
 
+    /** Distance-based horizontal swipe tracker that translates the row and triggers reply on release. */
+    private class SwipeGesture(
+        val act: Activity, val rv: View,
+        val slop: Float, val replyAt: Float, val maxPull: Float
+    ) {
+        private var downX = 0f
+        private var downY = 0f
+        private var child: View? = null
+        private var tracking = false
+
+        /** @return true to steal the gesture from the RecyclerView (stops vertical scroll). */
+        fun onIntercept(ev: MotionEvent?): Boolean {
+            ev ?: return false
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x; downY = ev.y
+                    child = childUnder(ev.x, ev.y)
+                    tracking = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.x - downX; val dy = ev.y - downY
+                    if (!tracking && dx > slop && dx > Math.abs(dy) * 1.4f) {
+                        tracking = true
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> tracking = false
+            }
+            return tracking
+        }
+
+        fun onTouch(ev: MotionEvent?) {
+            ev ?: return
+            val c = child ?: return
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.x - downX).coerceIn(0f, maxPull)
+                    c.translationX = dx
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = ev.x - downX
+                    if (dx > replyAt) triggerReply(act, deepestLongClickable(c, downX, downY) ?: c)
+                    springBack(c); tracking = false
+                }
+                MotionEvent.ACTION_CANCEL -> { springBack(c); tracking = false }
+            }
+        }
+
+        private fun springBack(c: View) {
+            c.animate().translationX(0f).setDuration(160).start()
+        }
+
+        private fun childUnder(x: Float, y: Float): View? {
+            val vg = rv as? ViewGroup ?: return null
+            for (i in vg.childCount - 1 downTo 0) {
+                val c = vg.getChildAt(i)
+                if (x >= c.left && x <= c.right && y >= c.top && y <= c.bottom) return c
+            }
+            return null
+        }
+    }
+
     private fun triggerReply(act: Activity, row: View) {
         try {
-            row.performLongClick()
-            // The native menu pops up; auto-tap "reply to" if we can reach it.
-            main.postDelayed({ clickReplyTo(act) }, 180)
-            main.postDelayed({ clickReplyTo(act) }, 360)
+            if (!row.performLongClick()) row.parent?.let { (it as? View)?.performLongClick() }
+            // The native menu pops up in its own window; find "reply to" across all windows and tap it.
+            main.postDelayed({ clickReplyTo() }, 150)
+            main.postDelayed({ clickReplyTo() }, 330)
         } catch (t: Throwable) {
             XposedBridge.log("[${Const.LOG_TAG}] triggerReply: ${t.message}")
         }
     }
 
-    private fun clickReplyTo(act: Activity): Boolean {
-        val root = act.window?.decorView as? ViewGroup ?: return false
-        val tv = findTextView(root) { it.contains("reply", true) } ?: return false
-        return tv.performClick()
+    private var lastClicked = 0L
+    private fun clickReplyTo(): Boolean {
+        if (System.currentTimeMillis() - lastClicked < 250) return false
+        for (rootView in allWindowRootViews()) {
+            val tv = findTextView(rootView) {
+                val s = it.trim(); s.equals("reply to", true) || s.equals("reply", true)
+            } ?: continue
+            lastClicked = System.currentTimeMillis()
+            tv.performClick()
+            return true
+        }
+        return false
     }
 
-    // --- view-tree helpers (reflection-free, pure android) ---
+    /** All attached window decor views (includes popup menus), via WindowManagerGlobal. */
+    private fun allWindowRootViews(): List<View> = try {
+        val wmg = Class.forName("android.view.WindowManagerGlobal")
+        val inst = wmg.getMethod("getInstance").invoke(null)
+        val f = wmg.getDeclaredField("mViews").apply { isAccessible = true }
+        when (val v = f.get(inst)) {
+            is List<*> -> v.filterIsInstance<View>()
+            is Array<*> -> v.filterIsInstance<View>()
+            else -> emptyList()
+        }.reversed() // newest window (the popup) first
+    } catch (t: Throwable) {
+        emptyList()
+    }
+
+    // --- view-tree helpers ---
 
     private fun findRecyclerView(v: View): View? {
-        if (v.javaClass.let { isRecyclerView(it) }) return v
-        if (v is ViewGroup) {
-            for (i in 0 until v.childCount) {
-                findRecyclerView(v.getChildAt(i))?.let { return it }
-            }
-        }
+        if (isRecyclerView(v.javaClass)) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) findRecyclerView(v.getChildAt(i))?.let { return it }
         return null
     }
 
@@ -124,22 +200,32 @@ object SwipeToReply {
         return false
     }
 
-    private fun findTextView(v: View, match: (String) -> Boolean): TextView? {
-        if (v is TextView && v.text != null && match(v.text.toString())) return v
-        if (v is ViewGroup) {
-            for (i in 0 until v.childCount) {
-                findTextView(v.getChildAt(i), match)?.let { return it }
-            }
+    private fun findMethod(c: Class<*>, name: String): Method? {
+        var k: Class<*>? = c
+        while (k != null) {
+            k.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.size == 1 }
+                ?.let { it.isAccessible = true; return it }
+            k = k.superclass
         }
         return null
     }
 
-    private fun View.findChildViewUnderCompat(x: Float, y: Float): View? {
-        val vg = this as? ViewGroup ?: return null
-        for (i in vg.childCount - 1 downTo 0) {
-            val c = vg.getChildAt(i)
-            if (x >= c.left && x <= c.right && y >= c.top && y <= c.bottom) return c
+    private fun deepestLongClickable(v: View, x: Float, y: Float): View? {
+        if (v is ViewGroup) {
+            for (i in v.childCount - 1 downTo 0) {
+                val c = v.getChildAt(i)
+                val cx = x - v.left; val cy = y - v.top
+                if (cx >= c.left && cx <= c.right && cy >= c.top && cy <= c.bottom) {
+                    deepestLongClickable(c, cx, cy)?.let { return it }
+                }
+            }
         }
+        return if (v.isLongClickable) v else null
+    }
+
+    private fun findTextView(v: View, match: (String) -> Boolean): TextView? {
+        if (v is TextView && v.text != null && match(v.text.toString())) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) findTextView(v.getChildAt(i), match)?.let { return it }
         return null
     }
 }
