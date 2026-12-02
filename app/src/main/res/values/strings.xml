@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">mobi enhancer</string>
+    <string name="module_description">Adds swipe-to-reply, WhatsApp-style voice notes and more inside the MangaToon app. Requires LSPosed.</string>
+</resources>
