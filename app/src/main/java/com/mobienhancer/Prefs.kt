@@ -23,4 +23,11 @@ object Prefs {
     fun setBool(ctx: Context, key: String, value: Boolean) {
         prefs(ctx).edit().putBoolean(key, value).apply()
     }
+
+    fun getString(ctx: Context, key: String, def: String): String =
+        prefs(ctx).getString(key, def) ?: def
+
+    fun setString(ctx: Context, key: String, value: String) {
+        prefs(ctx).edit().putString(key, value).apply()
+    }
 }

@@ -18,4 +18,11 @@ object XPrefs {
     } catch (t: Throwable) {
         def
     }
+
+    fun string(key: String, def: String): String = try {
+        prefs.reload()
+        prefs.getString(key, def) ?: def
+    } catch (t: Throwable) {
+        def
+    }
 }

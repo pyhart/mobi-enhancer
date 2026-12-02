@@ -13,14 +13,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +79,10 @@ private fun EnhancerScreen() {
         StatusCard(active = active, targetInstalled = targetInstalled)
         Spacer(Modifier.height(16.dp))
 
+        SectionLabel("Network")
+        FeatureCard { ProxySection() }
+
+        Spacer(Modifier.height(16.dp))
         SectionLabel("Chat")
         FeatureCard {
             ToggleRow(
@@ -186,5 +197,99 @@ private fun ToggleRow(title: String, subtitle: String, key: String, default: Boo
 private fun Divider() {
     Spacer(
         Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Color(0xFFECEEF1))
+    )
+}
+
+/**
+ * Route MangaToon through a user-supplied proxy so its servers see the proxy's IP (dodges the
+ * per-IP ALB throttle). With a rotating/residential proxy the IP effectively changes per request.
+ */
+@Composable
+private fun ProxySection() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Prefs.getBool(ctx, Const.KEY_PROXY_ON, false)) }
+    var type by remember { mutableStateOf(Prefs.getString(ctx, Const.KEY_PROXY_TYPE, "HTTP")) }
+    var host by remember { mutableStateOf(Prefs.getString(ctx, Const.KEY_PROXY_HOST, "")) }
+    var port by remember { mutableStateOf(Prefs.getString(ctx, Const.KEY_PROXY_PORT, "")) }
+    var user by remember { mutableStateOf(Prefs.getString(ctx, Const.KEY_PROXY_USER, "")) }
+    var pass by remember { mutableStateOf(Prefs.getString(ctx, Const.KEY_PROXY_PASS, "")) }
+
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Route through proxy", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Ink)
+                Text(
+                    "MangaToon's traffic exits via your proxy's IP. Use a rotating/residential proxy " +
+                        "for a changing IP. Takes effect after you force-stop & reopen MangaToon.",
+                    fontSize = 13.sp, color = InkSub
+                )
+            }
+            Switch(
+                checked = on,
+                onCheckedChange = { on = it; Prefs.setBool(ctx, Const.KEY_PROXY_ON, it) }
+            )
+        }
+
+        if (on) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Type", fontSize = 13.sp, color = InkSub, modifier = Modifier.width(56.dp))
+                    TypeChip("HTTP", type == "HTTP") { type = "HTTP"; Prefs.setString(ctx, Const.KEY_PROXY_TYPE, "HTTP") }
+                    Spacer(Modifier.width(8.dp))
+                    TypeChip("SOCKS5", type == "SOCKS") { type = "SOCKS"; Prefs.setString(ctx, Const.KEY_PROXY_TYPE, "SOCKS") }
+                }
+                Text(
+                    "SOCKS5 is recommended when the proxy needs a username/password.",
+                    fontSize = 12.sp, color = InkSub, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+                Row {
+                    Field("Host", host, Modifier.weight(2f)) { host = it; Prefs.setString(ctx, Const.KEY_PROXY_HOST, it) }
+                    Spacer(Modifier.width(8.dp))
+                    Field("Port", port, Modifier.weight(1f), numeric = true) { port = it.filter(Char::isDigit); Prefs.setString(ctx, Const.KEY_PROXY_PORT, port) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    Field("Username (optional)", user, Modifier.weight(1f)) { user = it; Prefs.setString(ctx, Const.KEY_PROXY_USER, it) }
+                    Spacer(Modifier.width(8.dp))
+                    Field("Password (optional)", pass, Modifier.weight(1f), password = true) { pass = it; Prefs.setString(ctx, Const.KEY_PROXY_PASS, it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (selected) Green else Color(0xFFE6E9ED),
+            contentColor = if (selected) Color.White else Ink
+        )
+    ) { Text(label, fontSize = 13.sp) }
+}
+
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    numeric: Boolean = false,
+    password: Boolean = false,
+    onChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, fontSize = 12.sp) },
+        singleLine = true,
+        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Number else if (password) KeyboardType.Password else KeyboardType.Text
+        ),
+        modifier = modifier
     )
 }

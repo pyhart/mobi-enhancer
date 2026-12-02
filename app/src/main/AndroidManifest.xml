@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Android 11+ package visibility: without this, our app can't even see that MangaToon is
+         installed (getPackageInfo throws), which made the options screen wrongly say "not installed". -->
+    <queries>
+        <package android:name="mobi.mangatoon.comics.aphone" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@android:drawable/sym_def_app_icon"

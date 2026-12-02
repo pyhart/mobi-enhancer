@@ -12,8 +12,24 @@ A single options screen plus the hook that proves injection works end to end:
 | Feature | State | Notes |
 |---|---|---|
 | **Injection badge** | working | Draws a floating **ME** badge on every MangaToon screen. Tap it to see the current activity class. This is the proof-of-hook. |
+| **Route through proxy** | working | Sends MangaToon's traffic through a user-supplied proxy so its servers see the proxy's IP, not the device's. With a rotating/residential proxy the IP effectively changes per request — dodging the per-IP Alibaba ALB QPS throttle that breaks Mine/Profile/Login. |
 | **Swipe to reply** | planned | Swipe a message to quote-reply, WhatsApp style. |
 | **Voice notes** | planned | Hold-to-record with slide-to-cancel / slide-up-to-lock. |
+
+### Proxy routing
+
+MangaToon's API host (`sg.mangatoon.mobi`) rate-limits **per source IP** via an Alibaba ALB
+(`ALB-QPS-Limited` header → 502/503). When tripped, browsing still works but **Mine, Profile and
+Login break**. This module can route *only* MangaToon through a proxy you supply (host/port, optional
+user/pass), leaving the rest of the phone on the normal connection. It works at the `java.net` layer
+(system proxy properties + default `ProxySelector` + `Authenticator`), so it doesn't depend on
+MangaToon's shaded OkHttp classes and doesn't break TLS/cert pinning.
+
+- **SOCKS5 is recommended for authenticated proxies** — its auth is handled at the socket layer. An
+  HTTP proxy that *requires* auth may not receive a `Proxy-Authorization` header from OkHttp.
+- Takes effect after you force-stop and reopen MangaToon.
+- You provide the proxy endpoint (a cheap rotating/residential proxy or a small VPS). Free public
+  proxies are mostly dead or already throttled.
 
 Toggles are stored in the module's shared prefs (`xposedsharedprefs=true`) and read
 from the hooked process via `XSharedPreferences`.

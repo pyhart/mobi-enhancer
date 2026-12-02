@@ -13,5 +13,14 @@ object Const {
     const val KEY_SWIPE_REPLY = "feature_swipe_reply"
     const val KEY_VOICE_NOTES = "feature_voice_notes"
 
+    // Proxy / IP routing: route MangaToon's own traffic through a user-supplied proxy so the
+    // MangaToon servers see the proxy's IP instead of the device's (dodges the per-IP ALB throttle).
+    const val KEY_PROXY_ON = "proxy_enabled"
+    const val KEY_PROXY_TYPE = "proxy_type"      // "HTTP" or "SOCKS"
+    const val KEY_PROXY_HOST = "proxy_host"
+    const val KEY_PROXY_PORT = "proxy_port"
+    const val KEY_PROXY_USER = "proxy_user"
+    const val KEY_PROXY_PASS = "proxy_pass"
+
     const val LOG_TAG = "MobiEnhancer"
 }
