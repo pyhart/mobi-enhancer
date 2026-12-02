@@ -13,6 +13,7 @@ object Const {
     const val KEY_SWIPE_REPLY = "feature_swipe_reply"
     const val KEY_VOICE_NOTES = "feature_voice_notes"
     const val KEY_NO_ADS = "feature_no_ads"      // block banner/interstitial/app-open ads
+    const val KEY_CHAT_SEARCH = "feature_chat_search"  // in-chat keyword search
 
     /** MangaToon's brand red. Used for any UI we inject so we match the app, not add new colors. */
     const val BRAND_RED = "#EC3B5A"

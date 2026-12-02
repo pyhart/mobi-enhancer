@@ -3,8 +3,10 @@ package com.mobienhancer.xposed
 import com.mobienhancer.Const
 import com.mobienhancer.ModuleStatus
 import com.mobienhancer.xposed.features.AdBlocker
-import com.mobienhancer.xposed.features.InjectionBadge
+import com.mobienhancer.xposed.features.ChatSearch
 import com.mobienhancer.xposed.features.ProxyRouter
+import com.mobienhancer.xposed.features.SwipeToReply
+import com.mobienhancer.xposed.features.VoiceNote
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodReplacement
 import de.robv.android.xposed.XposedBridge
@@ -42,6 +44,8 @@ class MainHook : IXposedHookLoadPackage {
         // Set the proxy first, before any OkHttp client is built / any request fires.
         ProxyRouter.install()
         AdBlocker.install(lp)
-        InjectionBadge.install(lp)
+        SwipeToReply.install(lp)
+        VoiceNote.install(lp)
+        ChatSearch.install(lp)
     }
 }

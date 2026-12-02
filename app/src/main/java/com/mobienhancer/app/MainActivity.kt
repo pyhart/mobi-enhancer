@@ -103,29 +103,25 @@ private fun EnhancerScreen() {
         FeatureCard {
             ToggleRow(
                 title = "Swipe to reply",
-                subtitle = "Swipe a message right to quote-reply, WhatsApp style",
+                subtitle = "Swipe a message right to reply to it",
                 key = Const.KEY_SWIPE_REPLY,
                 default = false,
-                comingSoon = true
+                comingSoon = false
             )
             Divider()
             ToggleRow(
                 title = "Voice notes",
-                subtitle = "Hold to record, slide to cancel, slide up to lock",
+                subtitle = "Round hold-to-record button on the right, slide to cancel",
                 key = Const.KEY_VOICE_NOTES,
                 default = false,
-                comingSoon = true
+                comingSoon = false
             )
-        }
-
-        Spacer(Modifier.height(16.dp))
-        SectionLabel("Test")
-        FeatureCard {
+            Divider()
             ToggleRow(
-                title = "Injection badge",
-                subtitle = "Show an \"ME\" badge inside MangaToon to confirm the hook is live",
-                key = Const.KEY_BADGE,
-                default = true,
+                title = "Chat search",
+                subtitle = "Search keywords inside a group or DM conversation",
+                key = Const.KEY_CHAT_SEARCH,
+                default = false,
                 comingSoon = false
             )
         }
