@@ -1,8 +1,8 @@
 name: Android APK
 
 on:
-  push:
-    branches: [main]
+  # Manual only — pushes do NOT auto-build (CI minutes/storage are limited). Trigger a build
+  # intentionally with: gh workflow run "Android APK" --repo pyhart/mobi-enhancer
   workflow_dispatch:
     inputs:
       variant:

@@ -12,6 +12,10 @@ object Const {
     const val KEY_BADGE = "feature_badge"        // floating injection-test badge
     const val KEY_SWIPE_REPLY = "feature_swipe_reply"
     const val KEY_VOICE_NOTES = "feature_voice_notes"
+    const val KEY_NO_ADS = "feature_no_ads"      // block banner/interstitial/app-open ads
+
+    /** MangaToon's brand red. Used for any UI we inject so we match the app, not add new colors. */
+    const val BRAND_RED = "#EC3B5A"
 
     // Proxy / IP routing: route MangaToon's own traffic through a user-supplied proxy so the
     // MangaToon servers see the proxy's IP instead of the device's (dodges the per-IP ALB throttle).

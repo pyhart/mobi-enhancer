@@ -16,6 +16,18 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        // Committed debug keystore so every build (local + each CI run) signs with the SAME key.
+        // Without this, CI generates a fresh random debug key per run and updates fail with
+        // INSTALL_FAILED_UPDATE_INCOMPATIBLE, forcing an uninstall (which wipes the module's settings).
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             // Keep names stable: the Xposed entry class and feature classes are referenced by

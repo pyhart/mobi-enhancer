@@ -40,11 +40,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.lightColorScheme
 import com.mobienhancer.Const
 import com.mobienhancer.ModuleStatus
 import com.mobienhancer.Prefs
 
-private val Green = Color(0xFF1FA463)
+private val MtRed = Color(0xFFEC3B5A)
 private val Ink = Color(0xFF14181F)
 private val InkSub = Color(0xFF6B7280)
 private val Bg = Color(0xFFF4F6F8)
@@ -52,7 +53,10 @@ private val Bg = Color(0xFFF4F6F8)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { EnhancerScreen() } }
+        setContent {
+            // MangaToon red as the single accent (switches, text fields, buttons) — no new colors.
+            MaterialTheme(colorScheme = lightColorScheme(primary = MtRed)) { EnhancerScreen() }
+        }
     }
 }
 
@@ -72,7 +76,7 @@ private fun EnhancerScreen() {
         modifier = Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("mobi enhancer", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Green)
+        Text("mobi enhancer", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MtRed)
         Text("Features injected into the MangaToon app", color = InkSub, fontSize = 14.sp)
         Spacer(Modifier.height(16.dp))
 
@@ -81,6 +85,18 @@ private fun EnhancerScreen() {
 
         SectionLabel("Network")
         FeatureCard { ProxySection() }
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Ads")
+        FeatureCard {
+            ToggleRow(
+                title = "Disable ads",
+                subtitle = "Block banner, interstitial and app-open ads (rewarded ads kept)",
+                key = Const.KEY_NO_ADS,
+                default = false,
+                comingSoon = false
+            )
+        }
 
         Spacer(Modifier.height(16.dp))
         SectionLabel("Chat")
@@ -125,7 +141,7 @@ private fun EnhancerScreen() {
 
 @Composable
 private fun StatusCard(active: Boolean, targetInstalled: Boolean) {
-    val color = if (active) Green else Color(0xFFD9534F)
+    val color = if (active) MtRed else Color(0xFFD9534F)
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -266,7 +282,7 @@ private fun TypeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) Green else Color(0xFFE6E9ED),
+            containerColor = if (selected) MtRed else Color(0xFFE6E9ED),
             contentColor = if (selected) Color.White else Ink
         )
     ) { Text(label, fontSize = 13.sp) }

@@ -2,6 +2,7 @@ package com.mobienhancer.xposed
 
 import com.mobienhancer.Const
 import com.mobienhancer.ModuleStatus
+import com.mobienhancer.xposed.features.AdBlocker
 import com.mobienhancer.xposed.features.InjectionBadge
 import com.mobienhancer.xposed.features.ProxyRouter
 import de.robv.android.xposed.IXposedHookLoadPackage
@@ -40,6 +41,7 @@ class MainHook : IXposedHookLoadPackage {
         XposedBridge.log("[${Const.LOG_TAG}] loaded into MangaToon (${lp.processName})")
         // Set the proxy first, before any OkHttp client is built / any request fires.
         ProxyRouter.install()
+        AdBlocker.install(lp)
         InjectionBadge.install(lp)
     }
 }

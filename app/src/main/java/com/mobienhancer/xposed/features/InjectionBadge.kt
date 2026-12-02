@@ -56,7 +56,7 @@ object InjectionBadge {
                 setTextColor(Color.WHITE)
                 textSize = 13f
                 setPadding(dp(12), dp(6), dp(12), dp(6))
-                setBackgroundColor(Color.parseColor("#CC1FA463"))
+                setBackgroundColor(Color.parseColor(Const.BRAND_RED))
                 elevation = dp(16).toFloat()
                 translationZ = dp(16).toFloat()
                 setOnClickListener {
