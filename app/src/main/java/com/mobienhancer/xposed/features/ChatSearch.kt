@@ -96,9 +96,8 @@ object ChatSearch {
     private fun toggleBar(act: Activity) {
         val root = act.window?.decorView as? ViewGroup ?: return
         val header = findHeader(root) ?: return
-        val parent = header.parent as? ViewGroup ?: return
-        val existing = parent.findViewById<View?>(BAR_ID)
-        if (existing != null) { parent.removeView(existing); clearHighlights(); return }
+        val existing = root.findViewById<View?>(BAR_ID)
+        if (existing != null) { root.removeView(existing); clearHighlights(); return }
 
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -108,6 +107,7 @@ object ChatSearch {
             setBackgroundColor(Color.parseColor("#1A1A1A"))
             setPadding(dp(14), dp(8), dp(14), dp(8))
             gravity = Gravity.CENTER_VERTICAL
+            elevation = dp(12).toFloat()
         }
         val input = EditText(act).apply {
             hint = "Search in chat"
@@ -128,9 +128,13 @@ object ChatSearch {
         })
         bar.addView(input); bar.addView(count); bar.addView(prev); bar.addView(next); bar.addView(close)
 
-        val headerIdx = parent.indexOfChild(header)
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
-        parent.addView(bar, headerIdx + 1, lp)
+        // Sit exactly at the header's bottom edge, above everything (so it can't hide behind the bar).
+        val hl = IntArray(2); header.getLocationInWindow(hl)
+        val rl = IntArray(2); root.getLocationInWindow(rl)
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+            topMargin = (hl[1] - rl[1]) + header.height
+        }
+        root.addView(bar, lp)
         input.requestFocus()
     }
 

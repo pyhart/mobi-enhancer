@@ -3,6 +3,7 @@ package com.mobienhancer.xposed.features
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -65,7 +66,9 @@ object SwipeToReply {
             val replyAt = 72 * density         // trigger reply past this
             val maxPull = 96 * density
 
-            val gesture = SwipeGesture(act, rv, slop, replyAt, maxPull)
+            val gesture = SwipeGesture(rv, slop, replyAt, maxPull) { sx, sy ->
+                main.post { triggerReply(act, sx, sy) }
+            }
             val listener = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
                 val ev = args?.getOrNull(1) as? MotionEvent
                 when (method.name) {
@@ -84,8 +87,9 @@ object SwipeToReply {
 
     /** Distance-based horizontal swipe tracker that translates the row and triggers reply on release. */
     private class SwipeGesture(
-        val act: Activity, val rv: View,
-        val slop: Float, val replyAt: Float, val maxPull: Float
+        val rv: View,
+        val slop: Float, val replyAt: Float, val maxPull: Float,
+        val onReply: (Int, Int) -> Unit
     ) {
         private var downX = 0f
         private var downY = 0f
@@ -123,7 +127,10 @@ object SwipeToReply {
                 }
                 MotionEvent.ACTION_UP -> {
                     val dx = ev.x - downX
-                    if (dx > replyAt) triggerReply(act, deepestLongClickable(c, downX, downY) ?: c)
+                    if (dx > replyAt) {
+                        val loc = IntArray(2); rv.getLocationOnScreen(loc)
+                        onReply((loc[0] + downX).toInt(), (loc[1] + downY).toInt())
+                    }
                     springBack(c); tracking = false
                 }
                 MotionEvent.ACTION_CANCEL -> { springBack(c); tracking = false }
@@ -144,15 +151,33 @@ object SwipeToReply {
         }
     }
 
-    private fun triggerReply(act: Activity, row: View) {
+    /**
+     * MangaToon detects long-press via its own touch timing (not an OnLongClickListener), so
+     * performLongClick() does nothing. We synthesize a genuine long-press at (sx,sy): dispatch a real
+     * ACTION_DOWN through the window, hold past the long-press timeout, then ACTION_UP -- the app's own
+     * detector fires and shows its "reply to / Copy / Delete / Report" menu, which we then auto-tap.
+     */
+    private fun triggerReply(act: Activity, sx: Int, sy: Int) {
         try {
-            if (!row.performLongClick()) row.parent?.let { (it as? View)?.performLongClick() }
-            // The native menu pops up in its own window; find "reply to" across all windows and tap it.
-            main.postDelayed({ clickReplyTo() }, 150)
-            main.postDelayed({ clickReplyTo() }, 330)
+            val root = act.window?.decorView ?: return
+            val t0 = SystemClock.uptimeMillis()
+            dispatch(root, MotionEvent.ACTION_DOWN, sx, sy, t0, t0)
+            main.postDelayed({
+                dispatch(root, MotionEvent.ACTION_UP, sx, sy, t0, SystemClock.uptimeMillis())
+            }, 620)
+            // After the menu appears, tap "reply to" (it lives in a popup window).
+            main.postDelayed({ clickReplyTo() }, 780)
+            main.postDelayed({ clickReplyTo() }, 1000)
         } catch (t: Throwable) {
             XposedBridge.log("[${Const.LOG_TAG}] triggerReply: ${t.message}")
         }
+    }
+
+    private fun dispatch(root: View, action: Int, x: Int, y: Int, downTime: Long, now: Long) {
+        try {
+            val ev = MotionEvent.obtain(downTime, now, action, x.toFloat(), y.toFloat(), 0)
+            root.dispatchTouchEvent(ev); ev.recycle()
+        } catch (_: Throwable) {}
     }
 
     private var lastClicked = 0L
