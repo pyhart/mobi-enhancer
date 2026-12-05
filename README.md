@@ -1,7 +1,7 @@
 # mobi enhancer
 
 An LSPosed/Xposed module that injects extra features into the MangaToon app
-(`mobi.mangatoon.comics.aphone`) instead of shipping a separate client — the same
+(`mobi.mangatoon.comics.aphone`) instead of shipping a separate client, the same
 approach WhatsApp-enhancer modules take. It runs *inside* the real app, so it is not
 affected by REST staleness, per-IP rate limits, or the single-active-session limit.
 
@@ -12,7 +12,7 @@ A single options screen plus the hook that proves injection works end to end:
 | Feature | State | Notes |
 |---|---|---|
 | **Injection badge** | working | Draws a floating **ME** badge on every MangaToon screen. Tap it to see the current activity class. This is the proof-of-hook. |
-| **Route through proxy** | working | Sends MangaToon's traffic through a user-supplied proxy so its servers see the proxy's IP, not the device's. With a rotating/residential proxy the IP effectively changes per request — dodging the per-IP Alibaba ALB QPS throttle that breaks Mine/Profile/Login. |
+| **Route through proxy** | working | Sends MangaToon's traffic through a user-supplied proxy so its servers see the proxy's IP, not the device's. With a rotating/residential proxy the IP effectively changes per request, which dodges the per-IP Alibaba ALB QPS throttle that breaks Mine/Profile/Login. |
 | **Swipe to reply** | planned | Swipe a message to quote-reply, WhatsApp style. |
 | **Voice notes** | planned | Hold-to-record with slide-to-cancel / slide-up-to-lock. |
 
@@ -25,7 +25,7 @@ user/pass), leaving the rest of the phone on the normal connection. It works at 
 (system proxy properties + default `ProxySelector` + `Authenticator`), so it doesn't depend on
 MangaToon's shaded OkHttp classes and doesn't break TLS/cert pinning.
 
-- **SOCKS5 is recommended for authenticated proxies** — its auth is handled at the socket layer. An
+- **SOCKS5 is recommended for authenticated proxies.** Its auth is handled at the socket layer. An
   HTTP proxy that *requires* auth may not receive a `Proxy-Authorization` header from OkHttp.
 - Takes effect after you force-stop and reopen MangaToon.
 - You provide the proxy endpoint (a cheap rotating/residential proxy or a small VPS). Free public
@@ -39,7 +39,7 @@ from the hooked process via `XSharedPreferences`.
 ```
 app/src/main/java/com/mobienhancer/
   Const.kt            package names, prefs keys, log tag
-  ModuleStatus.kt     isModuleActive() — returns false; the self-hook flips it to true
+  ModuleStatus.kt     isModuleActive(), returns false; the self-hook flips it to true
   Prefs.kt            app-side settings writer (MODE_WORLD_READABLE)
   app/MainActivity.kt one-page Compose options UI
   xposed/
@@ -64,8 +64,8 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Install the APK.
 2. In **LSPosed**, enable **mobi enhancer** and tick **MangaToon** (and this app) in its scope.
-3. Force-stop MangaToon, then reopen it. The **ME** badge should appear bottom-right —
-   that confirms the hook is live. The options screen in this app shows **Module active**
+3. Force-stop MangaToon, then reopen it. The **ME** badge should appear bottom-right,
+   which confirms the hook is live. The options screen in this app shows **Module active**
    once LSPosed has loaded it.
 
 Requires a rooted device with LSPosed (Zygisk or Riru).
